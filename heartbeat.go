@@ -86,7 +86,7 @@ func (a *App) sendHeartbeat() {
 	}
 	body, err := json.Marshal(map[string]any{
 		"version": version,
-		"kind":    "kiosk", // Gerätetyp fürs Monitoring (Kiosk vs. Bordwächter)
+		"kind":    "kiosk",                           // Gerätetyp fürs Monitoring (Kiosk vs. Bordwächter)
 		"name":    strings.TrimSpace(cfg.DeviceName), // Anzeigename im KAI-Monitoring (aus der Config)
 		"system":  collectSystem(),
 		"status":  "Kiosk aktiv",
@@ -115,13 +115,15 @@ func (a *App) sendHeartbeat() {
 	}
 	kaiReachable = true
 	var hr struct {
-		UpdateRequested bool         `json:"update_requested"`
-		Bordmedien      []bordGeraet `json:"bordmedien"` // Bildschirme/Bordmusik an Bord (Bedienung ohne Netz)
+		UpdateRequested bool            `json:"update_requested"`
+		Bordmedien      []bordGeraet    `json:"bordmedien"` // Bildschirme/Bordmusik an Bord (Bedienung ohne Netz)
+		Bordlicht       []bordLichtZiel `json:"bordlicht"`  // Bordwächter mit Licht (Bedienung ohne Netz)
 	}
 	if json.NewDecoder(resp.Body).Decode(&hr) == nil {
 		if hr.UpdateRequested {
 			go a.updateAusKai()
 		}
 		bordmedienAusHerzschlag(hr.Bordmedien)
+		bordlichtAusHerzschlag(hr.Bordlicht)
 	}
 }
