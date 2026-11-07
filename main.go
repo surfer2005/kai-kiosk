@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-const version = "0.1.38"
+const version = "0.1.39"
 
 type App struct {
 	mu  sync.Mutex
@@ -15,6 +15,24 @@ type App struct {
 }
 
 func (a *App) getCfg() *Config { a.mu.Lock(); defer a.mu.Unlock(); return a.cfg }
+
+// sshAusKai übernimmt das zentrale SSH-Passwort aus dem Herzschlag (nur bei Änderung: speichern + setzen).
+func (a *App) sshAusKai(pw string) {
+	pw = strings.TrimSpace(pw)
+	if pw == "" || pw == a.getCfg().SSHPassword {
+		return
+	}
+	a.mu.Lock()
+	n := *a.cfg
+	n.SSHPassword = pw
+	a.cfg = &n
+	a.mu.Unlock()
+	if err := saveConfig(&n); err != nil {
+		log.Printf("ssh: Passwort aus KAI nicht gespeichert: %v", err)
+		return
+	}
+	applySSHPassword(&n)
+}
 
 // applyConfig speichert die neue Config und wendet Netzwerk + VNC an. Die Kiosk-Ziel-URL liest der
 // Browser-Starter beim (nächsten) Start aus der config.json — eine URL-/IP-Änderung wird daher mit

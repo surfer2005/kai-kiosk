@@ -30,7 +30,7 @@ apt-get install -y chromium 2>/dev/null || apt-get install -y chromium-browser 2
 echo ">> Kiosk-Benutzer '$KIOSK_USER' anlegen (falls nötig) …"
 if ! id "$KIOSK_USER" >/dev/null 2>&1; then
   useradd -m -s /bin/bash "$KIOSK_USER"
-  echo "$KIOSK_USER:kai-kiosk" | chpasswd
+  echo "$KIOSK_USER:$(head -c 24 /dev/urandom | base64)" | chpasswd  # Zufallswert; das SSH-Passwort kommt aus KAI
 fi
 
 echo ">> KAI-Kiosk-Programm + Dateien installieren …"

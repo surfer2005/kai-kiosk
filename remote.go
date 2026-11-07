@@ -93,15 +93,12 @@ func sshInfo(cfg *Config) map[string]any {
 	if ips := localIPv4s(); len(ips) > 0 {
 		ip = ips[0]
 	}
-	pw := strings.TrimSpace(cfg.SSHPassword)
-	if pw == "" {
-		pw = "kai-terminal"
-	}
+	// Das Passwort steht bewusst NICHT mehr auf der Seite (früher sogar ohne Anmeldung) — es wird in KAI verwaltet.
 	host := ip
 	if hn != "" {
 		host = hn + ".local"
 	}
 	user := detectSSHUser()
-	return map[string]any{"user": user, "password": pw, "host": host, "ip": ip, "hostname": hn,
+	return map[string]any{"user": user, "password_aus_kai": strings.TrimSpace(cfg.SSHPassword) != "", "host": host, "ip": ip, "hostname": hn,
 		"command": "ssh " + user + "@" + host}
 }

@@ -18,7 +18,7 @@ type Config struct {
 	DeviceToken string `json:"device_token"` // Geräte-Token (vertrauenswürdiges Terminal) — greift, sobald KAI die Token-Auth hat
 	DeviceName  string `json:"device_name"`  // Anzeigename im KAI-Monitoring (z. B. "Hafenbüro Konstanz") — unabhängig vom Hostnamen
 	Hostname    string `json:"hostname"`     // Gerätename (hostnamectl + /etc/hosts); Gerät danach als <hostname>.local erreichbar
-	SSHPassword string `json:"ssh_password"` // Passwort des SSH-Benutzers "pi" (leer = unverändert / Image-Standard "kai-terminal")
+	SSHPassword string `json:"ssh_password"` // Passwort des SSH-Benutzers "pi" (leer = unverändert; kommt aus KAI)
 	// Uhr nach KAI stellen: das Terminal liest periodisch die Serverzeit (Date-Header der KAI-Adresse)
 	// und korrigiert bei Abweichung seine Systemuhr. So folgt die ganze Flotte EINER Zeit (der KAI-
 	// Serveruhr) und nichts läuft auseinander — auch dort, wo kein NTP erreichbar ist. Vorgabe: an.
