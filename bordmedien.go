@@ -171,14 +171,16 @@ func (a *App) bordmedienRoutes(mux *http.ServeMux) {
 	})
 }
 
-// ensureLokalesNetz: Chromium-Freigabe „Zugriff aufs lokale Netz“ für die KAI-Adresse (verwaltete
-// Richtlinie, ohne Rückfrage am Bildschirm). Best effort, als root.
+// ensureLokalesNetz: Chromium-Freigaben für die KAI-Adresse als verwaltete Richtlinie (ohne Rückfrage am Bildschirm):
+// „Zugriff aufs lokale Netz“ (Bordmedien ohne Netz) und das Mikrofon (KI-Chat, ab 0.1.40 — am Terminal gibt es niemanden,
+// der eine Rückfrage beantworten könnte). Wirksam beim nächsten Start des Browsers. Best effort, als root.
 func ensureLokalesNetz(c *Config) {
 	u, err := url.Parse(strings.TrimSpace(c.KaiURL))
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return
 	}
-	pol, _ := json.MarshalIndent(map[string]any{"LocalNetworkAccessAllowedForUrls": []string{u.Scheme + "://" + u.Host}}, "", "  ")
+	herkunft := []string{u.Scheme + "://" + u.Host}
+	pol, _ := json.MarshalIndent(map[string]any{"LocalNetworkAccessAllowedForUrls": herkunft, "AudioCaptureAllowedUrls": herkunft}, "", "  ")
 	for _, dir := range []string{"/etc/chromium/policies/managed", "/etc/chromium-browser/policies/managed"} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			continue
