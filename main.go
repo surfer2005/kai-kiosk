@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-const version = "0.1.40"
+const version = "0.1.41"
 
 type App struct {
 	mu  sync.Mutex
@@ -47,6 +47,7 @@ func (a *App) applyConfig(n *Config) (string, error) {
 	// VNC ebenso: leer = unverändert. Das gespeicherte Passwort bewahren und VNC NUR dann (neu)
 	// anwenden, wenn der Nutzer wirklich ein neues eingetippt hat — sonst wurde VNC bei jedem
 	// Speichern neu gesetzt und die Meldung "VNC gespeichert" erschien überall.
+	bewahreKopplung(n, a.getCfg())
 	vncNeu := strings.TrimSpace(n.VNCPassword) != ""
 	if !vncNeu {
 		n.VNCPassword = a.getCfg().VNCPassword

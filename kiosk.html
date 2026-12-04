@@ -79,7 +79,7 @@
     <div class="field">
       <label>Terminal-Name (Anzeige im KAI-Monitoring)</label>
       <input type="text" id="device_name" placeholder="z. B. Hafenbüro Konstanz">
-      <div class="hint">Unter diesem Namen erscheint das Terminal im KAI-Geräte-Monitoring — unabhängig vom Hostnamen. Wird mit „Einstellungen speichern" übernommen.</div>
+      <div class="hint" id="device_name_hint">Unter diesem Namen erscheint das Terminal im KAI-Geräte-Monitoring — unabhängig vom Hostnamen. Wird mit „Einstellungen speichern" übernommen.</div>
     </div>
     <div class="actions">
       <button class="btn" onclick="saveUrlReboot()">Adresse speichern &amp; Gerät neu starten</button>
@@ -87,6 +87,18 @@
       <button class="btn ghost" onclick="testUrl()">Adresse öffnen &amp; testen</button>
     </div>
     <div class="hint" style="margin-top:8px">Erst die Adresse <b>speichern</b>, dann startet das Gerät damit ins KAI-Vollbild. Ohne Speichern öffnet das Terminal wieder diese Konfig-Seite.</div>
+  </section>
+
+  <!-- Kopplung mit KAI per Code (ab 0.1.41) — wie beim Bordwächter: Gerät in KAI anlegen, Code hier eingeben -->
+  <section class="card">
+    <h2>Kopplung mit KAI</h2>
+    <div class="hint" id="kopstand" style="font-size:.95rem;color:var(--ink)">—</div>
+    <div class="field" style="margin-top:10px">
+      <label>Code aus KAI</label>
+      <input type="text" id="kopcode" placeholder="XXXX-XXXX" autocomplete="off" style="font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase">
+      <div class="hint">In KAI unter <b>Administration → Monitoring → Schiffe &amp; Landestellen</b> das Schiff (Schiffsterminal) bzw. die Landestelle (Hafenbüro, Büro) öffnen, <b>Gerät koppeln</b> → Rolle <b>Kiosk</b> → Code. Er gilt 30 Minuten und nur einmal. Die KAI-Adresse oben wird mit übernommen.</div>
+    </div>
+    <div class="actions"><button class="btn" id="kopbtn" onclick="koppeln()">Koppeln</button></div>
   </section>
 
   <section class="card">
@@ -122,17 +134,10 @@
 
   <section class="card">
     <h2>Zugang</h2>
-    <div class="row">
-      <div class="field">
-        <label>VNC-Passwort (Fernzugriff)</label>
-        <input type="password" id="vnc_password" autocomplete="off" placeholder="leer = unverändert">
-        <div class="hint">Für die Bildschirm-Fernwartung (x11vnc am NUC, RealVNC am Pi). Greift sofort beim Speichern.</div>
-      </div>
-      <div class="field">
-        <label>Geräte-Token</label>
-        <input type="text" id="device_token" placeholder="leer = keiner">
-        <div class="hint">Markiert dieses Terminal bei KAI als vertrauenswürdig (für späteren Login ohne 2FA).</div>
-      </div>
+    <div class="field">
+      <label>VNC-Passwort (Fernzugriff)</label>
+      <input type="password" id="vnc_password" autocomplete="off" placeholder="leer = unverändert">
+      <div class="hint">Für die Bildschirm-Fernwartung (x11vnc am NUC, RealVNC am Pi). Greift sofort beim Speichern.</div>
     </div>
     <div class="field">
       <label>Login-Passwort der Konfig-Seite</label>
@@ -245,7 +250,14 @@ async function load(){
     $('kai_url').value=c.kai_url||''
     $('device_name').value=c.device_name||''
     $('vnc_password').value='' // nie zurückspielen
-    $('device_token').value=c.device_token||''
+    // Kopplung (ab 0.1.41): Schlüssel steht nie auf der Seite; mit Code gekoppelt → Name kommt aus KAI
+    const gek=!!c.gekoppelt&&!!c.hat_schluessel
+    $('kopstand').innerHTML=gek?('✓ Gekoppelt mit KAI als <b></b> — meldet sich jede Minute, „Aktualisieren“ geht auch aus KAI. Ein neuer Code (Gerät tauschen) koppelt neu.')
+      :c.hat_schluessel?'Mit einem eingetragenen Schlüssel verbunden (vor 0.1.41). Mit einem Code aus KAI lässt sich das Terminal unter Schiffe &amp; Landestellen führen.'
+      :'Nicht gekoppelt — KAI kennt dieses Terminal noch nicht (keine Fassung, kein „Aktualisieren“ aus KAI).'
+    if(gek)$('kopstand').querySelector('b').textContent=c.device_name||''
+    $('device_name').readOnly=gek
+    $('device_name_hint').textContent=gek?'Kommt aus KAI (Name des Geräts unter Schiffe & Landestellen) — dort ändern.':'Unter diesem Namen erscheint das Terminal im KAI-Geräte-Monitoring — unabhängig vom Hostnamen. Wird mit „Einstellungen speichern" übernommen.'
     $('ui_password').value=''
     $('hostname').value=c.hostname||''
     $('ssh_password').value='' // nie zurückspielen
@@ -264,7 +276,7 @@ function curCfg(){
   delete c.vnc_password // gespeicherten Wert NIE zurückschicken — sonst wird VNC bei jedem Speichern neu angewandt ("VNC gespeichert")
   c.kai_url=$('kai_url').value.trim()
   c.device_name=$('device_name').value.trim()
-  c.device_token=$('device_token').value.trim()
+  delete c.device_token;delete c.hat_schluessel // Schlüssel bleibt am Gerät (leer = unverändert)
   c.time_sync=$('time_sync').checked
   c.hostname=$('hostname').value.trim()
   if($('ui_password').value!=='')c.ui_password=$('ui_password').value
@@ -295,6 +307,22 @@ async function saveUrlReboot(){
   toast('Gespeichert — Gerät startet neu …')
   try{await jpost('/api/reboot')}catch(e){}
   rebootOverlay()
+}
+async function koppeln(){
+  const code=$('kopcode').value.trim().toUpperCase()
+  if(!code){toast('Bitte den Code aus KAI eingeben',1);return}
+  $('kopbtn').disabled=true
+  try{
+    const r=await jpost('/api/koppeln',{kai_url:$('kai_url').value.trim(),code});const j=await r.json().catch(()=>({}))
+    if(!(r.ok&&j.ok)){toast('Koppeln: '+((j&&j.error)||r.status),1);return}
+    $('kopcode').value=''
+    toast('Gekoppelt als „'+(j.device||'')+'“')
+    await load()
+    if(j.neustart&&(await ask('Gekoppelt. Die KAI-Adresse ist neu — das Gerät jetzt neu starten, damit das Terminal sie öffnet?'))){
+      try{await jpost('/api/reboot')}catch(e){}
+      rebootOverlay()
+    }
+  }finally{$('kopbtn').disabled=false}
 }
 async function saveNet(){
   const c=curCfg().network

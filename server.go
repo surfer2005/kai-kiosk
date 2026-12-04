@@ -315,8 +315,18 @@ func (a *App) routes() *http.ServeMux {
 			writeJSON(w, map[string]any{"ok": true, "vnc": note})
 			return
 		}
-		writeJSON(w, a.getCfg())
+		// Geräteschlüssel nie an die Seite (ab 0.1.41): nur, ob einer da ist
+		c := *a.getCfg()
+		hatSchluessel := strings.TrimSpace(c.DeviceToken) != ""
+		c.DeviceToken = ""
+		b, _ := json.Marshal(c)
+		m := map[string]any{}
+		_ = json.Unmarshal(b, &m)
+		m["hat_schluessel"] = hatSchluessel
+		writeJSON(w, m)
 	}))
+	// Kopplung mit KAI per Code (koppeln.go)
+	mux.HandleFunc("/api/koppeln", a.guard(a.handleKoppeln))
 
 	// Nur Netzwerk setzen (feste IP/DHCP). Wirkt nach Geräte-Neustart.
 	mux.HandleFunc("/api/network", a.guard(func(w http.ResponseWriter, r *http.Request) {

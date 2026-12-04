@@ -15,7 +15,8 @@ type Config struct {
 	Listen      string `json:"listen"`       // lokale Konfig-UI/API, z. B. ":8091"
 	UIPassword  string `json:"ui_password"`  // Schutz der lokalen Konfig-Seite (leer = offen im LAN)
 	VNCPassword string `json:"vnc_password"` // Passwort für den VNC-Fernzugriff (leer = unverändert lassen)
-	DeviceToken string `json:"device_token"` // Geräte-Token (vertrauenswürdiges Terminal) — greift, sobald KAI die Token-Auth hat
+	DeviceToken string `json:"device_token"` // Geräteschlüssel bei KAI (Herzschlag, Aktualisieren aus KAI) — ab 0.1.41 per Code geholt (koppeln.go)
+	Gekoppelt   bool   `json:"gekoppelt"`    // mit Code aus KAI gekoppelt (ab 0.1.41): dann führt der Name in KAI
 	DeviceName  string `json:"device_name"`  // Anzeigename im KAI-Monitoring (z. B. "Hafenbüro Konstanz") — unabhängig vom Hostnamen
 	Hostname    string `json:"hostname"`     // Gerätename (hostnamectl + /etc/hosts); Gerät danach als <hostname>.local erreichbar
 	SSHPassword string `json:"ssh_password"` // Passwort des SSH-Benutzers "pi" (leer = unverändert; kommt aus KAI)

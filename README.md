@@ -35,6 +35,14 @@ Für den Flotten-Rollout ohne Tastatur: eine Datei **`kai-kiosk.json`** auf die 
 (gleiches Format wie `config.example.json`) — wird beim ersten Start übernommen und die feste IP
 sofort angewandt.
 
+## Kopplung mit KAI per Code (ab 0.1.41)
+Wie beim Bordwächter (Peter 2026-12-04): in KAI unter **Administration → Monitoring → Schiffe & Landestellen** am Schiff
+(Schiffsterminal) bzw. an der Landestelle (Hafenbüro, Bürorechner) „Gerät koppeln“ → Rolle **Kiosk** → Code `XXXX-XXXX`
+(30 Min., einmal). Auf der Konfig-Seite (`http://<ip>:8091`) unter **„Kopplung mit KAI“** den Code eingeben → `POST /api/koppeln`
+(koppeln.go) löst ihn bei KAI ein (`/api/edge/koppeln`, `rolle: kiosk`), speichert KAI-Adresse, Geräteschlüssel und den Namen aus
+KAI (`gekoppelt: true`). Danach führt der Name in KAI (Herzschlag liefert ihn zurück, die Seite zeigt ihn nur an). Der Schlüssel
+steht nie mehr auf der Seite (`/api/config` liefert nur `hat_schluessel`), Speichern der Seite lässt ihn stehen.
+
 ## Der Geräte-Token
 Der **Geräte-Token** markiert dieses Terminal bei KAI als **vertrauenswürdiges Gerät**: von einem
 registrierten Terminal reicht dann **Benutzer + Passwort** (kein zweiter Faktor), während unbekannte

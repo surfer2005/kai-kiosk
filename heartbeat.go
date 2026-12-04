@@ -116,9 +116,10 @@ func (a *App) sendHeartbeat() {
 	kaiReachable = true
 	var hr struct {
 		UpdateRequested bool            `json:"update_requested"`
-		Bordmedien      []bordGeraet    `json:"bordmedien"` // Bildschirme/Bordmusik an Bord (Bedienung ohne Netz)
-		Bordlicht       []bordLichtZiel `json:"bordlicht"`  // Bordwächter mit Licht (Bedienung ohne Netz)
+		Bordmedien      []bordGeraet    `json:"bordmedien"`   // Bildschirme/Bordmusik an Bord (Bedienung ohne Netz)
+		Bordlicht       []bordLichtZiel `json:"bordlicht"`    // Bordwächter mit Licht (Bedienung ohne Netz)
 		SSHPassword     string          `json:"ssh_password"` // ein SSH-Passwort für alle Bordgeräte, zentral aus KAI
+		Device          string          `json:"device"`       // Name in KAI (führt, wenn mit Code gekoppelt — ab 0.1.41)
 	}
 	if json.NewDecoder(resp.Body).Decode(&hr) == nil {
 		if hr.UpdateRequested {
@@ -127,5 +128,12 @@ func (a *App) sendHeartbeat() {
 		bordmedienAusHerzschlag(hr.Bordmedien)
 		bordlichtAusHerzschlag(hr.Bordlicht)
 		a.sshAusKai(hr.SSHPassword)
+		if c := *a.getCfg(); nameAusKai(&c, hr.Device) {
+			if saveConfig(&c) == nil {
+				a.mu.Lock()
+				a.cfg.DeviceName = c.DeviceName
+				a.mu.Unlock()
+			}
+		}
 	}
 }
