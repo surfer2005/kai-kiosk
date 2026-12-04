@@ -77,6 +77,22 @@ func (a *App) heartbeatLoop() {
 	}
 }
 
+// herzschlagDaten: Inhalt des Herzschlags. lan_ip (ab 0.1.42; Peter 2026-12-04 „ja bitte nachrüsten“): die Adresse im Netz, damit KAI
+// sie beim Kiosk zeigt (Einstellungsseite http://<IP>:8091) — vorher stand dort nichts, die IP musste man im Router suchen.
+func herzschlagDaten(cfg *Config, ips []string) map[string]any {
+	m := map[string]any{
+		"version": version,
+		"kind":    "kiosk",                           // Gerätetyp fürs Monitoring (Kiosk vs. Bordwächter)
+		"name":    strings.TrimSpace(cfg.DeviceName), // Anzeigename im KAI-Monitoring (aus der Config)
+		"system":  collectSystem(),
+		"status":  "Kiosk aktiv",
+	}
+	if len(ips) > 0 {
+		m["lan_ip"] = ips[0] // erste IPv4-Adresse einer aktiven Schnittstelle (wie beim Bordwächter)
+	}
+	return m
+}
+
 func (a *App) sendHeartbeat() {
 	cfg := a.getCfg()
 	base := strings.TrimRight(strings.TrimSpace(cfg.KaiURL), "/")
@@ -84,13 +100,7 @@ func (a *App) sendHeartbeat() {
 	if base == "" || token == "" {
 		return // ohne Ziel/Token kein Herzschlag
 	}
-	body, err := json.Marshal(map[string]any{
-		"version": version,
-		"kind":    "kiosk",                           // Gerätetyp fürs Monitoring (Kiosk vs. Bordwächter)
-		"name":    strings.TrimSpace(cfg.DeviceName), // Anzeigename im KAI-Monitoring (aus der Config)
-		"system":  collectSystem(),
-		"status":  "Kiosk aktiv",
-	})
+	body, err := json.Marshal(herzschlagDaten(cfg, localIPv4s()))
 	if err != nil {
 		return
 	}

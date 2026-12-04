@@ -42,6 +42,7 @@ Wie beim Bordwächter (Peter 2026-12-04): in KAI unter **Administration → Moni
 (koppeln.go) löst ihn bei KAI ein (`/api/edge/koppeln`, `rolle: kiosk`), speichert KAI-Adresse, Geräteschlüssel und den Namen aus
 KAI (`gekoppelt: true`). Danach führt der Name in KAI (Herzschlag liefert ihn zurück, die Seite zeigt ihn nur an). Der Schlüssel
 steht nie mehr auf der Seite (`/api/config` liefert nur `hat_schluessel`), Speichern der Seite lässt ihn stehen.
+Ab 0.1.42 meldet der Herzschlag auch die IP im Netz (`lan_ip`) — KAI zeigt sie beim Kiosk samt Link auf die Einstellungsseite.
 
 ## Der Geräte-Token
 Der **Geräte-Token** markiert dieses Terminal bei KAI als **vertrauenswürdiges Gerät**: von einem

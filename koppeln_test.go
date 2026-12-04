@@ -131,3 +131,16 @@ func TestNameAusKai(t *testing.T) {
 		t.Fatal("gleich oder leer: keine Änderung")
 	}
 }
+
+// Herzschlag meldet die IP im Netz (ab 0.1.42) — KAI zeigt sie beim Kiosk (Einstellungsseite :8091).
+func TestHerzschlagMitIP(t *testing.T) {
+	c := defaultConfig()
+	c.DeviceName = "BSBPC000167"
+	m := herzschlagDaten(c, []string{"192.168.62.164", "10.0.0.5"})
+	if m["lan_ip"] != "192.168.62.164" || m["kind"] != "kiosk" || m["name"] != "BSBPC000167" {
+		t.Fatalf("Herzschlag: %v", m)
+	}
+	if _, da := herzschlagDaten(c, nil)["lan_ip"]; da {
+		t.Fatal("ohne Netzadresse kein lan_ip")
+	}
+}
