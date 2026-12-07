@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-const version = "0.1.42"
+const version = "0.1.43"
 
 type App struct {
 	mu  sync.Mutex

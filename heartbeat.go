@@ -57,13 +57,15 @@ func (a *App) auftragLoop() {
 	for {
 		if resp, err := a.kaiRequest("GET", "/api/edge/auftrag"); err == nil {
 			var au struct {
-				Update bool `json:"update"`
+				Update bool       `json:"update"`
+				Befehl *kaiBefehl `json:"befehl"` // Neustart/Herunterfahren aus KAI (ab 0.1.43, aus.go)
 			}
 			_ = json.NewDecoder(resp.Body).Decode(&au)
 			resp.Body.Close()
 			if au.Update {
 				go a.updateAusKai()
 			}
+			a.befehlAusfuehren(au.Befehl)
 		}
 		time.Sleep(15 * time.Second)
 	}
