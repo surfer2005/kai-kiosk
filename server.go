@@ -433,6 +433,8 @@ func (a *App) routes() *http.ServeMux {
 	// nur diese eine, unkritische Angabe. Behebt den Fall "Benutzer kiosk darf config.json nicht lesen".
 	a.bordmedienRoutes(mux) // Bordmedien ohne Netz: Knopfdruck ans Gerät im Bord-Netz weiterreichen
 	a.bordlichtRoutes(mux)  // Bordlicht ohne Netz: Knopfdruck an den Bordwächter weiterreichen
+	a.bordwerteRoutes(mux)  // Bordwerte ohne Netz: letzte Werte beim Bordwächter holen
+	a.aufnahmeRoutes(mux)   // Aufnahme-Knopf der KAI-Seekarte → Bordwächter im Schiffsnetz (nur von der KAI-Seite mit Geräteschlüssel)
 	a.ausRoutes(mux)        // Herunterfahren an der KAI-Anmeldemaske (ab 0.1.43, aus.go)
 
 	mux.HandleFunc("/api/target", func(w http.ResponseWriter, r *http.Request) {

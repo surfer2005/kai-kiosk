@@ -130,6 +130,7 @@ func (a *App) sendHeartbeat() {
 		UpdateRequested bool            `json:"update_requested"`
 		Bordmedien      []bordGeraet    `json:"bordmedien"`   // Bildschirme/Bordmusik an Bord (Bedienung ohne Netz)
 		Bordlicht       []bordLichtZiel `json:"bordlicht"`    // Bordwächter mit Licht (Bedienung ohne Netz)
+		Bordwerte       []bordWerteZiel `json:"bordwerte"`    // Bordwächter je Schiff (Bordwerte ohne Netz, ab 0.1.45)
 		SSHPassword     string          `json:"ssh_password"` // ein SSH-Passwort für alle Bordgeräte, zentral aus KAI
 		Device          string          `json:"device"`       // Name in KAI (führt, wenn mit Code gekoppelt — ab 0.1.41)
 	}
@@ -139,6 +140,7 @@ func (a *App) sendHeartbeat() {
 		}
 		bordmedienAusHerzschlag(hr.Bordmedien)
 		bordlichtAusHerzschlag(hr.Bordlicht)
+		bordwerteAusHerzschlag(hr.Bordwerte)
 		a.sshAusKai(hr.SSHPassword)
 		if c := *a.getCfg(); nameAusKai(&c, hr.Device) {
 			if saveConfig(&c) == nil {
