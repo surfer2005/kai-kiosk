@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-const version = "0.1.45"
+const version = "0.1.46"
 
 type App struct {
 	mu  sync.Mutex
@@ -81,14 +81,15 @@ func main() {
 		log.Printf("netzwerk: %v", err)
 	}
 	applyVNC(cfg)
-	applyHostname(cfg)    // Gerätename → erreichbar als <hostname>.local
-	applySSHPassword(cfg) // einheitliches SSH-Passwort für Benutzer pi
+	applyHostname(cfg)     // Gerätename → erreichbar als <hostname>.local
+	applySSHPassword(cfg)  // einheitliches SSH-Passwort für Benutzer pi
 	ensureLokalesNetz(cfg) // Chromium-Freigabe „lokales Netz“ (Bordmedien ohne Netz über diesen Dienst)
 
-	go app.timeLoop()      // Systemuhr an der KAI-Serveruhr halten (eine Zeit für die ganze Flotte)
-	go app.heartbeatLoop() // Herzschlag an KAI (Version + Geräte-Zustand fürs Monitoring)
-	go app.auftragLoop()   // alle 15 s: Aktualisierung aus KAI angefordert?
-	go app.devlogLoop()    // Geräte-Protokoll (Ereignisse/Fehler, offline gepuffert) → KAI
+	go app.timeLoop()            // Systemuhr an der KAI-Serveruhr halten (eine Zeit für die ganze Flotte)
+	go app.heartbeatLoop()       // Herzschlag an KAI (Version + Geräte-Zustand fürs Monitoring)
+	go app.auftragLoop()         // alle 15 s: Aktualisierung aus KAI angefordert?
+	go app.devlogLoop()          // Geräte-Protokoll (Ereignisse/Fehler, offline gepuffert) → KAI
+	go app.browserWaechterLoop() // hängender Browser: ohne Lebenszeichen der KAI-Seite neu starten (ab 0.1.46)
 
 	log.Printf("KAI-Kiosk %s — Konfig-Oberfläche auf %s (Ziel: %s)", version, cfg.Listen, cfg.KaiURL)
 	if err := http.ListenAndServe(cfg.Listen, app.routes()); err != nil {

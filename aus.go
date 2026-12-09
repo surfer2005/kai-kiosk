@@ -76,15 +76,7 @@ var systemAus = func(wie string) {
 func (a *App) ausRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/kai/herunterfahren", func(w http.ResponseWriter, r *http.Request) {
 		cfg := a.getCfg()
-		// CORS nur für die KAI-Seite selbst (die Anmeldemaske läuft unter https://…, der Dienst unter http://127.0.0.1:8091)
-		if her := kaiHerkunft(cfg.KaiURL); her != "" && strings.ToLower(r.Header.Get("Origin")) == her {
-			w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
-			w.Header().Set("Vary", "Origin")
-			w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-KAI-Device")
-			w.Header().Set("Access-Control-Allow-Private-Network", "true")
-		}
-		w.Header().Set("Cache-Control", "no-store")
+		kaiCors(w, r, cfg)
 		if r.Method == http.MethodOptions {
 			if !vomGeraet(r) {
 				http.Error(w, "forbidden", http.StatusForbidden)

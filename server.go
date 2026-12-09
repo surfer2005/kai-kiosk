@@ -50,7 +50,7 @@ const ghLatestAPI = "https://api.github.com/repos/surfer2005/kai-kiosk/releases/
 func reexecSoon() {
 	go func() {
 		time.Sleep(600 * time.Millisecond) // HTTP-Antwort rausflushen lassen
-		os.Exit(0)                          // systemd (Restart=always) startet mit dem neuen Binary neu
+		os.Exit(0)                         // systemd (Restart=always) startet mit dem neuen Binary neu
 	}()
 }
 
@@ -436,6 +436,7 @@ func (a *App) routes() *http.ServeMux {
 	a.bordwerteRoutes(mux)  // Bordwerte ohne Netz: letzte Werte beim Bordwächter holen
 	a.aufnahmeRoutes(mux)   // Aufnahme-Knopf der KAI-Seekarte → Bordwächter im Schiffsnetz (nur von der KAI-Seite mit Geräteschlüssel)
 	a.ausRoutes(mux)        // Herunterfahren an der KAI-Anmeldemaske (ab 0.1.43, aus.go)
+	a.seiteLebtRoutes(mux)  // Lebenszeichen der KAI-Seite für den Browser-Wächter (ab 0.1.46, browserwaechter.go)
 
 	mux.HandleFunc("/api/target", func(w http.ResponseWriter, r *http.Request) {
 		c := a.getCfg()

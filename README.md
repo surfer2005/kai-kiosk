@@ -44,6 +44,12 @@ KAI (`gekoppelt: true`). Danach führt der Name in KAI (Herzschlag liefert ihn z
 steht nie mehr auf der Seite (`/api/config` liefert nur `hat_schluessel`), Speichern der Seite lässt ihn stehen.
 Ab 0.1.42 meldet der Herzschlag auch die IP im Netz (`lan_ip`) — KAI zeigt sie beim Kiosk samt Link auf die Einstellungsseite.
 
+## Browser-Wächter (ab 0.1.46)
+Die KAI-Seite meldet jede Minute ein Lebenszeichen an `POST /api/kai/seite-lebt` (nur vom Gerät, nur von der KAI-Seite, nur mit dem
+Geräteschlüssel — wie das Herunterfahren). Kam schon einmal eines, bleibt es aber 15 Min. aus (bei geöffnetem Portal 60 Min.) und läuft
+Chromium, beendet der Dienst Chromium; `kiosk-browser.sh` startet ihn nach 2 s auf den Ladebildschirm neu. Höchstens ein Neustart je
+30 Min., nach 3 erfolglosen Neustarts einmal das Gerät neu. Jede Aktion steht im Geräte-Protokoll (an KAI). Code: `browserwaechter.go`.
+
 ## Der Geräte-Token
 Der **Geräte-Token** markiert dieses Terminal bei KAI als **vertrauenswürdiges Gerät**: von einem
 registrierten Terminal reicht dann **Benutzer + Passwort** (kein zweiter Faktor), während unbekannte
