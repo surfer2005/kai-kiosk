@@ -89,6 +89,9 @@ func TestWaechterSchrittStartetBrowserUndMeldet(t *testing.T) {
 	alt, altB, altL := waechter, browserBeenden, browserLaeuftJetzt
 	t.Cleanup(func() { waechter, browserBeenden, browserLaeuftJetzt = alt, altB, altL })
 	waechter = &browserWaechter{}
+	altD := diagnose
+	t.Cleanup(func() { diagnose = altD })
+	diagnose = func(int) string { return "Gerät: Prüfung" }
 	beendet := 0
 	browserBeenden = func() { beendet++ }
 	browserLaeuftJetzt = func() bool { return true }

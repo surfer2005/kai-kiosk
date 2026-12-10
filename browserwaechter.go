@@ -11,6 +11,12 @@ package main
 // Neustart je 30 Min.; meldet sich die Seite nach 3 Browser-Neustarts in Folge immer noch nicht, startet er einmal das Gerät neu.
 // Öffnet die KAI-Seite ein Portal (fremde Seite, dort läuft KAI nicht), meldet sie das mit — dann gilt eine Frist von 60 Min.
 // Jede Aktion steht im Geräte-Protokoll (logEvent) und geht damit an KAI (Monitoring → Kiosks → Protokoll).
+//
+// Ab 0.1.47 (Peter 10.12.: „sodass wir es wirklich erkennen können“): zu jedem Ereignis eine Momentaufnahme des Geräts
+// (diagnose.go — Speicher, Chromium-Speicher, Speicher der KAI-Seite, Laufzeit, Last, Speichermangel-Abbrüche und Abstürze
+// aus dem Kernel-Protokoll). Gemeldet wird zusätzlich: „Seite meldet sich seit 3 Min. nicht“ (der Moment des Einfrierens,
+// noch vor dem Neustart), „Seite meldet sich wieder“, ein Browser, der sich OHNE den Wächter beendet hat (Absturz oder
+// geschlossen — danach verwirft KAI die Anmeldung, weil der Browser neu auf /boot startet) und alle 4 Std. der Zustand.
 
 import (
 	"encoding/json"
@@ -30,6 +36,8 @@ const (
 	waechterSperre      = 30 * time.Minute // höchstens ein Neustart je 30 Min.
 	waechterMaxVersuche = 3                // danach einmal das Gerät neu starten
 	waechterTakt        = time.Minute
+	waechterStilleMeld  = 3 * time.Minute // ab hier „Seite meldet sich nicht“ ins Protokoll (einmal je Stille)
+	waechterZustand     = 4 * time.Hour   // so oft eine Momentaufnahme ohne Anlass (Verlauf, z. B. wachsender Speicher)
 )
 
 type browserWaechter struct {
@@ -40,14 +48,21 @@ type browserWaechter struct {
 	letzterNeustart time.Time
 	versuche        int  // Browser-Neustarts in Folge ohne Lebenszeichen danach
 	geraetNeu       bool // Gerät schon neu gestartet (in diesem Lauf nur einmal)
+	stilleGemeldet  bool // „Seite meldet sich nicht“ für diese Stille schon im Protokoll
+	heapMB          int  // Speicher der KAI-Seite (JS) aus dem letzten Lebenszeichen, 0 = unbekannt
 }
 
 var waechter = &browserWaechter{}
 
 // lebt: Lebenszeichen der KAI-Seite. portal = die Seite verlässt KAI gleich für ein Portal.
-func (w *browserWaechter) lebt(jetzt time.Time, portal bool) {
+// Rückgabe: Dauer der vorigen Stille, wenn sie als „Seite meldet sich nicht“ gemeldet war (sonst 0).
+func (w *browserWaechter) lebt(jetzt time.Time, portal bool) (warStill time.Duration) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.stilleGemeldet && w.gesehen {
+		warStill = jetzt.Sub(w.letztesLeben)
+	}
+	w.stilleGemeldet = false
 	w.gesehen = true
 	w.letztesLeben = jetzt
 	w.frist = waechterFrist
@@ -55,8 +70,29 @@ func (w *browserWaechter) lebt(jetzt time.Time, portal bool) {
 		w.frist = waechterPortalFrist
 	}
 	w.versuche = 0
+	return warStill
 }
 
+// stilleMelden: true genau einmal je Stille, sobald die Seite sich seit waechterStilleMeld nicht gemeldet hat.
+func (w *browserWaechter) stilleMelden(jetzt time.Time) (bool, time.Duration) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.gesehen || w.stilleGemeldet || w.geraetNeu {
+		return false, 0
+	}
+	still := jetzt.Sub(w.letztesLeben)
+	if still < waechterStilleMeld {
+		return false, still
+	}
+	w.stilleGemeldet = true
+	return true, still
+}
+
+func (w *browserWaechter) heap() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.heapMB
+}
 // pruefen entscheidet: "" (nichts) | "browser" (Browser neu starten) | "geraet" (Gerät neu starten). Ändert den Zustand.
 func (w *browserWaechter) pruefen(jetzt time.Time, browserLaeuft bool) (aktion string, still time.Duration) {
 	w.mu.Lock()
@@ -91,6 +127,54 @@ var browserLaeuftJetzt = func() bool {
 	return exec.Command("pgrep", "-f", browserMuster).Run() == nil
 }
 
+// browserHauptPid: Prozessnummer des Chromium-Hauptprozesses (der älteste mit dem Kiosk-Profil), 0 = keiner. In Prüfungen ersetzt.
+var browserHauptPid = func() int {
+	out, err := exec.Command("pgrep", "-o", "-f", browserMuster).Output()
+	if err != nil {
+		return 0
+	}
+	n := 0
+	fmt.Sscanf(strings.TrimSpace(string(out)), "%d", &n)
+	return n
+}
+
+// Browser-Wechsel ohne den Wächter erkennen: Hauptprozess hat eine andere Nummer, und WIR haben ihn nicht beendet.
+var (
+	pidMu          sync.Mutex
+	letztePid      int
+	selbstBeendet  bool
+	letzterZustand time.Time
+)
+
+// browserWechsel: true, wenn seit dem letzten Durchgang ein neuer Browser läuft, den nicht der Wächter neu gestartet hat.
+func browserWechsel(pid int) bool {
+	pidMu.Lock()
+	defer pidMu.Unlock()
+	if pid == 0 {
+		return false // gerade keiner (kiosk-browser.sh startet ihn in 2 s neu) — erst den neuen vergleichen
+	}
+	alt := letztePid
+	letztePid = pid
+	if alt == 0 || alt == pid {
+		return false
+	}
+	if selbstBeendet {
+		selbstBeendet = false
+		return false
+	}
+	return true
+}
+
+func zustandFaellig(jetzt time.Time) bool {
+	pidMu.Lock()
+	defer pidMu.Unlock()
+	if !letzterZustand.IsZero() && jetzt.Sub(letzterZustand) < waechterZustand {
+		return false
+	}
+	letzterZustand = jetzt
+	return true
+}
+
 // browserBeenden beendet Chromium; kiosk-browser.sh (Schleife) startet ihn nach 2 s neu. Hängt er, nach 5 s hart. In Prüfungen ersetzt.
 var browserBeenden = func() {
 	if err := exec.Command("pkill", "-TERM", "-f", browserMuster).Run(); err != nil {
@@ -106,16 +190,38 @@ func minuten(d time.Duration) int { return int(d / time.Minute) }
 
 // browserWaechterSchritt: ein Durchgang (aus der Schleife; in Prüfungen direkt mit fester Zeit).
 func browserWaechterSchritt(jetzt time.Time) string {
-	aktion, still := waechter.pruefen(jetzt, browserLaeuftJetzt())
+	laeuft := browserLaeuftJetzt()
+	if browserWechsel(browserHauptPid()) {
+		logEvent("warn", "Browser hat sich beendet und wurde neu gestartet — nicht durch den Wächter (Absturz oder geschlossen; "+
+			"KAI zeigt danach die Anmeldemaske). "+diagnose(waechter.heap()))
+	}
+	if ja, still := waechter.stilleMelden(jetzt); ja {
+		logEvent("warn", fmt.Sprintf("Seite meldet sich seit %d Min. nicht (Browser läuft: %s). %s", minuten(still), jaNein(laeuft), diagnose(waechter.heap())))
+	}
+	aktion, still := waechter.pruefen(jetzt, laeuft)
 	switch aktion {
 	case "browser":
-		logEvent("warn", fmt.Sprintf("Browser neu gestartet (Seite meldete sich %d Min. nicht)", minuten(still)))
+		logEvent("warn", fmt.Sprintf("Browser neu gestartet (Seite meldete sich %d Min. nicht). %s", minuten(still), diagnose(waechter.heap())))
+		pidMu.Lock()
+		selbstBeendet = true
+		pidMu.Unlock()
 		browserBeenden()
 	case "geraet":
-		logEvent("error", fmt.Sprintf("Gerät neu gestartet: Seite meldete sich nach %d Browser-Neustarts nicht (seit %d Min. still)", waechterMaxVersuche, minuten(still)))
+		logEvent("error", fmt.Sprintf("Gerät neu gestartet: Seite meldete sich nach %d Browser-Neustarts nicht (seit %d Min. still). %s", waechterMaxVersuche, minuten(still), diagnose(waechter.heap())))
 		go systemAus("reboot")
+	default:
+		if zustandFaellig(jetzt) {
+			logEvent("info", "Zustand: "+diagnose(waechter.heap()))
+		}
 	}
 	return aktion
+}
+
+func jaNein(b bool) string {
+	if b {
+		return "ja"
+	}
+	return "nein"
 }
 
 func (a *App) browserWaechterLoop() {
@@ -160,9 +266,17 @@ func (a *App) seiteLebtRoutes(mux *http.ServeMux) {
 		}
 		var b struct {
 			Portal bool `json:"portal"`
+			HeapMB int  `json:"heap_mb"` // Speicher der KAI-Seite (ab KAI 10.12.), fehlt bei älteren
 		}
 		_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&b)
-		waechter.lebt(time.Now(), b.Portal)
+		if b.HeapMB > 0 {
+			waechter.mu.Lock()
+			waechter.heapMB = b.HeapMB
+			waechter.mu.Unlock()
+		}
+		if still := waechter.lebt(time.Now(), b.Portal); still > 0 {
+			logEvent("info", fmt.Sprintf("Seite meldet sich wieder (war %d Min. still)", minuten(still)))
+		}
 		writeJSON(w, map[string]any{"ok": true})
 	})
 }
