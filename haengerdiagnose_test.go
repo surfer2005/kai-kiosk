@@ -31,15 +31,22 @@ func TestProzessArtenAusProc(t *testing.T) {
 	schreib := func(pid string, teile ...string) {
 		os.MkdirAll(filepath.Join(proc, pid), 0o755)
 		os.WriteFile(filepath.Join(proc, pid, "cmdline"), []byte(strings.Join(teile, "\x00")+"\x00"), 0o644)
+		os.WriteFile(filepath.Join(proc, pid, "comm"), []byte(filepath.Base(teile[0])+"\n"), 0o644)
+	}
+	// wie Chromium nach setproctitle: alles in einem Teil, mit Leerzeichen getrennt, ohne Profil
+	schreibSpace := func(pid, zeile string) {
+		os.MkdirAll(filepath.Join(proc, pid), 0o755)
+		os.WriteFile(filepath.Join(proc, pid, "cmdline"), []byte(zeile+"\x00"), 0o644)
+		os.WriteFile(filepath.Join(proc, pid, "comm"), []byte("chromium\n"), 0o644)
 	}
 	p := "--user-data-dir=/home/kiosk/.config/kai-kiosk-chromium"
 	schreib("10", "/usr/lib/chromium/chromium", p, "--kiosk")
 	schreib("11", "/usr/lib/chromium/chromium", "--type=gpu-process", p)
 	schreib("12", "/usr/lib/chromium/chromium", "--type=utility", "--utility-sub-type=network.mojom.NetworkService", p)
 	schreib("13", "/usr/lib/chromium/chromium", "--type=renderer", p)
-	schreib("14", "/usr/lib/chromium/chromium", "--type=renderer", p)
-	schreib("20", "/usr/bin/bash", "kiosk-browser.sh", p)          // kein Chromium
-	schreib("21", "/usr/lib/chromium/chromium", "--type=renderer") // anderes Profil
+	schreibSpace("14", "/usr/lib/chromium/chromium --type=renderer --lang=de-DE --enable-crash-reporter")
+	schreib("20", "/usr/bin/bash", "kiosk-browser.sh", p)                                          // kein Chromium
+	schreib("21", "/usr/lib/chromium/chromium", "--type=renderer", "--user-data-dir=/tmp/anderes") // anderes Profil
 	got := artenText(prozessArten(proc))
 	if got != "browser 1, grafik 1, netz 1, seite 2" {
 		t.Fatalf("Arten: %q", got)

@@ -66,18 +66,39 @@ func prozessArt(teile []string) string {
 	return typ
 }
 
-// prozessArten zählt die Prozesse des Kiosk-Chromium (Profil kai-kiosk-chromium) je Art. In Prüfungen mit eigenem /proc.
+// befehlsTeile: /proc/<pid>/cmdline in Teile. Chromium überschreibt bei seinen Hilfsprozessen die Befehlszeile (setproctitle):
+// dann steht alles in EINEM, mit Leerzeichen getrennten Teil — deshalb zusätzlich an Leerzeichen trennen.
+func befehlsTeile(b []byte) []string {
+	var teile []string
+	for _, t := range strings.Split(strings.TrimRight(string(b), "\x00"), "\x00") {
+		teile = append(teile, strings.Fields(t)...)
+	}
+	return teile
+}
+
+// prozessArten zählt die Chromium-Prozesse (Programmname beginnt mit „chrom“, wie chromiumSpeicher) je Art — nur die des
+// Kiosk-Profils, sofern das Profil in der Befehlszeile steht (Hilfsprozesse tragen es nicht immer). In Prüfungen mit eigenem /proc.
 func prozessArten(proc string) map[string]int {
 	arten := map[string]int{}
-	eintraege, _ := filepath.Glob(filepath.Join(proc, "[0-9]*", "cmdline"))
+	eintraege, _ := filepath.Glob(filepath.Join(proc, "[0-9]*", "comm"))
 	for _, c := range eintraege {
-		b, err := os.ReadFile(c)
-		if err != nil || !bytes.Contains(b, []byte("kai-kiosk-chromium")) {
+		name, err := os.ReadFile(c)
+		if err != nil || !strings.HasPrefix(strings.TrimSpace(string(name)), "chrom") {
 			continue
 		}
-		teile := strings.Split(strings.TrimRight(string(b), "\x00"), "\x00")
-		if len(teile) == 0 || !strings.Contains(filepath.Base(teile[0]), "chrom") {
+		b, _ := os.ReadFile(filepath.Join(filepath.Dir(c), "cmdline"))
+		teile := befehlsTeile(b)
+		if len(teile) == 0 {
 			continue
+		}
+		profil := ""
+		for _, t := range teile {
+			if strings.HasPrefix(t, "--user-data-dir=") {
+				profil = t
+			}
+		}
+		if profil != "" && !strings.Contains(profil, "kai-kiosk-chromium") {
+			continue // anderer Chromium (nicht der Kiosk)
 		}
 		arten[prozessArt(teile)]++
 	}
@@ -250,7 +271,7 @@ func chromiumLogPfad(proc string) string {
 		if err != nil {
 			continue
 		}
-		for _, t := range strings.Split(string(b), "\x00") {
+		for _, t := range befehlsTeile(b) {
 			if strings.HasPrefix(t, "--user-data-dir=") && strings.Contains(t, "kai-kiosk-chromium") {
 				return strings.TrimPrefix(t, "--user-data-dir=") + ".log"
 			}
