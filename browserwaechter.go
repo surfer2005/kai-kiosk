@@ -50,6 +50,7 @@ type browserWaechter struct {
 	geraetNeu       bool // Gerät schon neu gestartet (in diesem Lauf nur einmal)
 	stilleGemeldet  bool // „Seite meldet sich nicht“ für diese Stille schon im Protokoll
 	heapMB          int  // Speicher der KAI-Seite (JS) aus dem letzten Lebenszeichen, 0 = unbekannt
+	angemeldet      bool // laut letztem Lebenszeichen ist jemand angemeldet (ab KAI 12.12.; dann kein Bildschirmfoto)
 }
 
 var waechter = &browserWaechter{}
@@ -88,11 +89,35 @@ func (w *browserWaechter) stilleMelden(jetzt time.Time) (bool, time.Duration) {
 	return true, still
 }
 
+// lebtGerade: Lebenszeichen in den letzten 2 Min. und keine gemeldete Stille.
+func (w *browserWaechter) lebtGerade(jetzt time.Time) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.gesehen && !w.stilleGemeldet && jetzt.Sub(w.letztesLeben) < 2*time.Minute
+}
+
+func (w *browserWaechter) istAngemeldet() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.angemeldet
+}
+
+// waechterApp: der laufende Dienst (für die Hänger-Diagnose: KAI-Adresse, Geräteschlüssel); nil in Prüfungen.
+var waechterApp *App
+
+// haengerDiagnoseStarten: in Prüfungen ersetzt.
+var haengerDiagnoseStarten = func(angemeldet bool) {
+	if waechterApp != nil {
+		go waechterApp.haengerDiagnose(angemeldet)
+	}
+}
+
 func (w *browserWaechter) heap() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.heapMB
 }
+
 // pruefen entscheidet: "" (nichts) | "browser" (Browser neu starten) | "geraet" (Gerät neu starten). Ändert den Zustand.
 func (w *browserWaechter) pruefen(jetzt time.Time, browserLaeuft bool) (aktion string, still time.Duration) {
 	w.mu.Lock()
@@ -197,6 +222,9 @@ func browserWaechterSchritt(jetzt time.Time) string {
 	}
 	if ja, still := waechter.stilleMelden(jetzt); ja {
 		logEvent("warn", fmt.Sprintf("Seite meldet sich seit %d Min. nicht (Browser läuft: %s). %s", minuten(still), jaNein(laeuft), diagnose(waechter.heap())))
+		haengerDiagnoseStarten(waechter.istAngemeldet()) // 0.1.48: welche Prozessart fehlt, Netz, Chromium-Protokoll, Bild
+	} else if laeuft && waechter.lebtGerade(jetzt) {
+		artenMerken(jetzt) // Stand, solange die Seite lebt — zum Vergleich im Hänger
 	}
 	aktion, still := waechter.pruefen(jetzt, laeuft)
 	switch aktion {
@@ -211,7 +239,7 @@ func browserWaechterSchritt(jetzt time.Time) string {
 		go systemAus("reboot")
 	default:
 		if zustandFaellig(jetzt) {
-			logEvent("info", "Zustand: "+diagnose(waechter.heap()))
+			logEvent("info", "Zustand: "+diagnose(waechter.heap())+" · Prozessarten: "+artenText(leseArten()))
 		}
 	}
 	return aktion
@@ -225,6 +253,7 @@ func jaNein(b bool) string {
 }
 
 func (a *App) browserWaechterLoop() {
+	waechterApp = a
 	t := time.NewTicker(waechterTakt)
 	defer t.Stop()
 	for range t.C {
@@ -265,15 +294,17 @@ func (a *App) seiteLebtRoutes(mux *http.ServeMux) {
 			return
 		}
 		var b struct {
-			Portal bool `json:"portal"`
-			HeapMB int  `json:"heap_mb"` // Speicher der KAI-Seite (ab KAI 10.12.), fehlt bei älteren
+			Portal     bool  `json:"portal"`
+			HeapMB     int   `json:"heap_mb"`    // Speicher der KAI-Seite (ab KAI 10.12.), fehlt bei älteren
+			Angemeldet *bool `json:"angemeldet"` // ab KAI 12.12.; fehlt = unbekannt → als angemeldet behandeln (kein Bild)
 		}
 		_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&b)
+		waechter.mu.Lock()
 		if b.HeapMB > 0 {
-			waechter.mu.Lock()
 			waechter.heapMB = b.HeapMB
-			waechter.mu.Unlock()
 		}
+		waechter.angemeldet = b.Angemeldet == nil || *b.Angemeldet
+		waechter.mu.Unlock()
 		if still := waechter.lebt(time.Now(), b.Portal); still > 0 {
 			logEvent("info", fmt.Sprintf("Seite meldet sich wieder (war %d Min. still)", minuten(still)))
 		}

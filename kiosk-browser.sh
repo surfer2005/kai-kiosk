@@ -112,14 +112,20 @@ fi
 
 # Nicht per exec: schließt jemand das Kiosk-Fenster (Strg+W, Strg+Umschalt+Q, Absturz), stünde sonst
 # der leere Desktop da. Stattdessen nach 2 s neu starten — wieder auf den Ladebildschirm.
+# Chromium-Protokoll (ab 0.1.48): Warnungen/Fehler von Chromium in eine Datei neben dem Profil — der Dienst liest beim
+# Hänger der Seite einen Auszug daraus (haengerdiagnose.go). Vor jedem Start rotieren (höchstens 2 MB + eine .1-Kopie).
+CLOG="${PROFILE}.log"
 while true; do
+  if [ -f "$CLOG" ] && [ "$(stat -c %s "$CLOG" 2>/dev/null || echo 0)" -gt 2097152 ]; then mv -f "$CLOG" "$CLOG.1"; fi
+  echo "=== Chromium-Start $(date -Is) ===" >> "$CLOG" 2>/dev/null || true
   "$BIN" \
+    --enable-logging=stderr --v=0 \
     --kiosk --app="$URL" \
     --lang=de-DE \
     --user-data-dir="$PROFILE" \
     "${EXT_ARGS[@]}" \
     --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
     --disable-features=TranslateUI --no-first-run --fast --fast-start \
-    --overscroll-history-navigation=0 --disable-pinch
+    --overscroll-history-navigation=0 --disable-pinch 2>> "$CLOG"
   sleep 2
 done
